@@ -1,15 +1,27 @@
-
 ---
-- name: Validar configuracion e idempotencia del MikroTik
+- name: Validar y corregir configuración del MikroTik
   hosts: mikrotik
   gather_facts: false
 
   vars:
     desired_identity: Hermes-CHR
     desired_interface: ether1
-    desired_comment: Gestion Ansible - TAP
+    desired_comment: "Gestion Ansible - TAP"
 
   tasks:
+    - name: Exigir confirmación del operador
+      ansible.builtin.assert:
+        that:
+          - confirmacion_operador | default('') | upper == 'SI'
+        fail_msg: "Corrección cancelada: se requiere confirmación explícita del operador."
+
+    - name: Validar parámetros
+      ansible.builtin.assert:
+        that:
+          - desired_identity is match('^[A-Za-z0-9._-]{1,64}$')
+          - desired_interface is match('^[A-Za-z0-9._-]{1,32}$')
+          - desired_comment is match('^[A-Za-z0-9 _.-]{1,80}$')
+        fail_msg: "Los parámetros contienen caracteres no permitidos."
 
     - name: Consultar identidad actual
       community.routeros.command:
@@ -18,24 +30,46 @@
       register: current_identity
       changed_when: false
 
-    - name: Consultar comentario actual de la interfaz
+    - name: Consultar interfaz actual
       community.routeros.command:
         commands:
-          - /interface ethernet print detail where name=ether1
+          - '/interface ethernet print detail where name="{{ desired_interface }}"'
       register: current_interface
       changed_when: false
+
+    - name: Comprobar que la interfaz existe
+      ansible.builtin.assert:
+        that:
+          - desired_interface in current_interface.stdout[0]
+        fail_msg: "No se encontró la interfaz solicitada."
+
+    - name: Determinar correcciones necesarias
+      ansible.builtin.set_fact:
+        identity_needs_change: "{{ desired_identity not in current_identity.stdout[0] }}"
+        comment_needs_change: "{{ desired_comment not in current_interface.stdout[0] }}"
+
+    - name: Mostrar correcciones propuestas
+      ansible.builtin.debug:
+        msg:
+          - "Identidad solicitada: {{ desired_identity }}"
+          - "Interfaz: {{ desired_interface }}"
+          - "Comentario solicitado: {{ desired_comment }}"
+          - "Corregir identidad: {{ identity_needs_change }}"
+          - "Corregir comentario: {{ comment_needs_change }}"
 
     - name: Corregir identidad si es necesario
       community.routeros.command:
         commands:
-          - /system identity set name={{ desired_identity }}
-      when: desired_identity not in current_identity.stdout[0]
+          - '/system identity set name="{{ desired_identity }}"'
+      when: identity_needs_change
+      changed_when: identity_needs_change
 
     - name: Corregir comentario si es necesario
       community.routeros.command:
         commands:
-          - /interface ethernet set [find where name={{ desired_interface }}] comment="{{ desired_comment }}"
-      when: desired_comment not in current_interface.stdout[0]
+          - '/interface ethernet set [find where name="{{ desired_interface }}"] comment="{{ desired_comment }}"'
+      when: comment_needs_change
+      changed_when: comment_needs_change
 
     - name: Consultar identidad final
       community.routeros.command:
@@ -47,20 +81,20 @@
     - name: Consultar interfaz final
       community.routeros.command:
         commands:
-          - /interface ethernet print detail where name=ether1
+          - '/interface ethernet print detail where name="{{ desired_interface }}"'
       register: final_interface
       changed_when: false
 
-    - name: Validar identidad configurada
+    - name: Verificar identidad final
       ansible.builtin.assert:
         that:
           - desired_identity in final_identity.stdout[0]
         success_msg: "La identidad del MikroTik es correcta."
         fail_msg: "La identidad del MikroTik no coincide."
 
-    - name: Validar comentario de interfaz
+    - name: Verificar comentario final
       ansible.builtin.assert:
         that:
           - desired_comment in final_interface.stdout[0]
-        success_msg: "El comentario de ether1 es correcto."
-        fail_msg: "El comentario de ether1 no coincide."
+        success_msg: "El comentario de la interfaz es correcto."
+        fail_msg: "El comentario no coincide."
