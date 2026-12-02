@@ -93,7 +93,7 @@ git clone https://github.com/vane12-j/Hermes-Agent-Ollama_proyecto
 Ingresar a la carpeta:
 
 ```bash
-cd proyecto_redesProgramables
+cd Hermes-Agent-Ollama_proyecto
 ```
 
 ### 5.4. Crear el entorno virtual
@@ -538,3 +538,154 @@ proyecto_redesProgramables/
 ## 14. Objetivo final
 
 Integrar Hermes Agent, Qwen 2.5 3B, Ollama, Python y Ansible para desarrollar un agente inteligente capaz de interpretar solicitudes y realizar tareas de supervisión y administración controlada de routers MikroTik.
+## 15. Integración del catálogo MCP con Hermes Agent
+
+El proyecto utiliza Hermes Agent como agente principal, Ollama para ejecutar localmente el modelo de lenguaje y Qwen 2.5 3B como modelo utilizado.
+
+La comunicación entre Hermes y las herramientas de administración se realiza mediante Model Context Protocol (MCP), utilizando transporte stdio.
+
+El servidor está implementado en:
+
+`herramientas/mcp/servidor.py`
+
+Su identificador en Hermes es `mikrotik`.
+
+### 15.1. Configuración del servidor
+
+La configuración local de Hermes se encuentra en `~/.hermes/config.yaml`.
+
+Dentro de la sección `mcp_servers` se registra el servidor:
+
+```yaml
+mcp_servers:
+  mikrotik:
+    command: "/RUTA/ABSOLUTA/DEL/PROYECTO/.venv/bin/python"
+    args:
+      - "/RUTA/ABSOLUTA/DEL/PROYECTO/herramientas/mcp/servidor.py"
+    enabled: true
+    timeout: 180
+    connect_timeout: 60
+    trust: untrusted
+    tools:
+      resources: false
+      prompts: false
+```
+
+Las rutas deben sustituirse por las rutas absolutas del proyecto en cada equipo. Debe existir una sola sección `mcp_servers` en la configuración de Hermes.
+
+### 15.2. Comprobar la conexión
+
+```bash
+hermes mcp list
+hermes mcp test mikrotik
+```
+
+La conexión correcta debe mostrar las seis herramientas disponibles.
+
+### 15.3. Catálogo de herramientas
+
+| Herramienta MCP | Tecnología | Operación |
+|---|---|---|
+| `consultar_interfaces` | Python / Netmiko | Lectura |
+| `consultar_direcciones_ip` | Python / Netmiko | Lectura |
+| `configurar_identidad` | Python / Netmiko | Cambio |
+| `ansible_consultar_estado` | Ansible | Lectura |
+| `ansible_configurar_router` | Ansible | Cambio |
+| `ansible_validar_y_corregir` | Ansible | Cambio |
+
+### 15.4. Flujo de funcionamiento
+
+1. El operador realiza una solicitud en lenguaje natural.
+2. Hermes interpreta la solicitud y selecciona una herramienta autorizada.
+3. Se consulta el estado actual del dispositivo cuando la operación lo requiere.
+4. Si se necesita una modificación, Hermes presenta la propuesta y solicita aprobación.
+5. El servidor MCP rechaza las herramientas de cambio si no reciben `confirmacion_operador="SI"`.
+6. Python o Ansible ejecutan la operación autorizada.
+7. Se consulta nuevamente el estado para verificar el resultado.
+8. Hermes informa al operador sobre el resultado obtenido.
+
+## 16. Registro de actividad y auditoría
+
+El proyecto incorpora el módulo `herramientas/mcp/auditoria.py`.
+
+Este módulo registra las llamadas a las herramientas MCP en archivos JSONL ubicados en `registros/`.
+
+Los archivos contienen:
+
+- Fecha y hora de ejecución.
+- Identificador de sesión del servidor MCP.
+- Instrucción del operador, cuando se proporciona mediante `instruccion_operador`.
+- Herramienta seleccionada.
+- Parámetros utilizados.
+- Confirmación recibida.
+- Resultado JSON de la herramienta.
+- Estado de verificación.
+
+El módulo aplica una protección para redactar valores asociados a contraseñas, tokens y claves privadas antes de escribirlos en los registros.
+
+Para consultar los registros:
+
+```bash
+ls -lh registros/
+```
+
+Para visualizar el registro más reciente:
+
+```bash
+latest=$(ls -t registros/*.jsonl | head -n 1)
+cat "$latest"
+```
+
+Cada línea del archivo representa un evento JSON independiente.
+
+Para que el registro incluya la solicitud original, Hermes debe proporcionar el parámetro `instruccion_operador` en cada llamada MCP. No deben incluirse contraseñas, tokens ni claves privadas en este parámetro.
+
+## 17. Validaciones del proyecto
+
+Para comprobar la sintaxis del servidor y del módulo de auditoría:
+
+```bash
+python -m py_compile herramientas/mcp/servidor.py herramientas/mcp/auditoria.py
+```
+
+Para comprobar la conexión MCP:
+
+```bash
+hermes mcp test mikrotik
+```
+
+Para comprobar la sintaxis de los playbooks:
+
+```bash
+ansible-playbook --syntax-check -i herramientas/ansible/inventory/hosts.yml herramientas/ansible/playbooks/router_status.yml
+
+ansible-playbook --syntax-check -i herramientas/ansible/inventory/hosts.yml herramientas/ansible/playbooks/router_config.yml
+
+ansible-playbook --syntax-check -i herramientas/ansible/inventory/hosts.yml herramientas/ansible/playbooks/router_validation.yml
+```
+
+Las pruebas de conectividad y modificación deben realizarse con el MikroTik encendido y accesible desde el entorno Linux.
+
+## 18. Seguridad y preparación de la entrega
+
+- Las credenciales de conexión se almacenan localmente en `.env`.
+- El archivo `.env` no debe subirse al repositorio.
+- `.env.example` debe contener únicamente valores de ejemplo.
+- No se deben incluir claves privadas, tokens ni contraseñas en scripts, instrucciones o registros.
+- Los registros deben revisarse antes de su entrega para evitar divulgar información privada del laboratorio.
+- Las operaciones de cambio deben mantener la confirmación explícita del operador.
+- El paquete final no debe incluir entornos virtuales, archivos temporales ni copias de respaldo.
+
+Para comprobar que `.env` está excluido de Git:
+
+```bash
+git check-ignore .env
+```
+
+Para comprobar que no está versionado:
+
+```bash
+git ls-files .env
+```
+
+El segundo comando no debe devolver resultados.
