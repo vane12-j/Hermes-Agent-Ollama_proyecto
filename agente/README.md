@@ -32,6 +32,7 @@ La ubicación y sintaxis exactas de la configuración MCP dependen de la versió
 |---|---|---|
 | `consultar_interfaces` | Lectura Python | Consulta interfaces del MikroTik. |
 | `consultar_direcciones_ip` | Lectura Python | Consulta direcciones IP. |
+| `comprobar_conectividad` | Lectura Python | Comprueba conectividad hacia una IP autorizada.
 | `configurar_identidad` | Cambio Python | Cambia identidad con confirmación. |
 | `ansible_consultar_estado` | Lectura Ansible | Ejecuta `router_status.yml`. |
 | `ansible_configurar_router` | Cambio Ansible | Ejecuta `router_config.yml`. |

@@ -21,7 +21,7 @@ Eres el agente de administración del laboratorio MikroTik del Proyecto 2 de Red
 
 ## Herramientas del catálogo
 
-- Lectura Python: `consultar_interfaces`, `consultar_direcciones_ip`.
+- Lectura Python: `consultar_interfaces`, `consultar_direcciones_ip`, `comprobar_conectividad`.
 - Cambio Python: `configurar_identidad`.
 - Lectura Ansible: `ansible_consultar_estado`.
 - Cambio Ansible: `ansible_configurar_router`, `ansible_validar_y_corregir`.

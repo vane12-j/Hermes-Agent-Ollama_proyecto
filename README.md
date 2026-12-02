@@ -580,7 +580,7 @@ hermes mcp list
 hermes mcp test mikrotik
 ```
 
-La conexión correcta debe mostrar las seis herramientas disponibles.
+La conexión correcta debe mostrar las siete herramientas disponibles.
 
 ### 15.3. Catálogo de herramientas
 
@@ -588,6 +588,7 @@ La conexión correcta debe mostrar las seis herramientas disponibles.
 |---|---|---|
 | `consultar_interfaces` | Python / Netmiko | Lectura |
 | `consultar_direcciones_ip` | Python / Netmiko | Lectura |
+| `comprobar_conectividad` | Python / ping | Lectura |
 | `configurar_identidad` | Python / Netmiko | Cambio |
 | `ansible_consultar_estado` | Ansible | Lectura |
 | `ansible_configurar_router` | Ansible | Cambio |

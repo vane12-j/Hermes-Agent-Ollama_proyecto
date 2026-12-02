@@ -30,6 +30,7 @@ PYTHON_PERMITIDAS = {
     "consultar_interfaces.py",
     "consultar_direcciones_ip.py",
     "configurar_identidad.py",
+    "comprobar_conectividad.py",
 }
 
 ANSIBLE_PERMITIDAS = {
@@ -307,6 +308,40 @@ def consultar_direcciones_ip(instruccion_operador: str = "") -> dict:
     return ejecutar_python("consultar_direcciones_ip.py")
 
 
+# ==========================================================
+# HERRAMIENTA: COMPROBAR CONECTIVIDAD
+# PYTHON - LECTURA
+# ==========================================================
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True
+    )
+)
+@auditar_llamada("comprobar_conectividad", es_cambio=False)
+def comprobar_conectividad(
+    destino: str,
+    intentos: int = 3,
+    instruccion_operador: str = ""
+) -> dict:
+    """Comprueba conectividad hacia una dirección IP autorizada."""
+
+    if not 1 <= intentos <= 4:
+        return {
+            "success": False,
+            "error": "Los intentos deben estar entre 1 y 4."
+        }
+
+    return ejecutar_python(
+        "comprobar_conectividad.py",
+        [
+            "--destino", destino,
+            "--intentos", str(intentos)
+        ]
+    )
 @mcp.tool(
     annotations=ToolAnnotations(
         readOnlyHint=False,
