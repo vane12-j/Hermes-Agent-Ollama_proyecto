@@ -8,8 +8,10 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
+from auditoria import auditar_llamada
+from mcp.types import ToolAnnotations
 
 
 # Rutas del proyecto
@@ -106,6 +108,21 @@ def validar_parametros(identidad, interfaz, comentario):
 
     return None
 
+def respuesta_sin_confirmacion(herramienta: str, cambios: dict) -> dict:
+    """Devuelve una propuesta sin ejecutar modificaciones."""
+
+    return {
+        "success": False,
+        "tool": herramienta,
+        "estado": "pendiente_confirmacion",
+        "requires_confirmation": True,
+        "cambio_aplicado": False,
+        "cambios_propuestos": cambios,
+        "mensaje": (
+            "No se realizó ningún cambio. "
+            "Se requiere la aprobación explícita del operador."
+        )
+    }
 
 def ejecutar_python(nombre, argumentos=None):
     """Ejecuta exclusivamente scripts Python autorizados."""
@@ -258,35 +275,63 @@ def ejecutar_ansible(nombre, variables=None):
 
 
 # ==========================================================
+
 # HERRAMIENTAS PYTHON
 # ==========================================================
 
-@mcp.tool()
-def consultar_interfaces() -> dict:
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True
+    )
+)
+@auditar_llamada('consultar_interfaces', es_cambio=False)
+def consultar_interfaces(instruccion_operador: str = "") -> dict:
     """Consulta las interfaces y sus estados en el MikroTik."""
     return ejecutar_python("consultar_interfaces.py")
 
 
-@mcp.tool()
-def consultar_direcciones_ip() -> dict:
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True
+    )
+)
+@auditar_llamada('consultar_direcciones_ip', es_cambio=False)
+def consultar_direcciones_ip(instruccion_operador: str = "") -> dict:
     """Consulta las direcciones IP configuradas en el MikroTik."""
     return ejecutar_python("consultar_direcciones_ip.py")
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=True,
+        idempotentHint=True,
+        openWorldHint=True
+    )
+)
+@auditar_llamada('configurar_identidad', es_cambio=True)
 def configurar_identidad(
     nombre: str,
-    confirmacion_operador: str = ""
+    confirmacion_operador: str = "",
+    instruccion_operador: str = "",
 ) -> dict:
-    """Cambia la identidad del MikroTik después de la aprobación del operador."""
+    """Cambia la identidad del MikroTik con autorización del operador."""
+
+    cambios = {
+        "operacion": "Cambiar identidad",
+        "identidad_nueva": nombre
+    }
 
     if not validar_confirmacion(confirmacion_operador):
-        return {
-            "success": False,
-            "estado": "pendiente_confirmacion",
-            "cambio_aplicado": False,
-            "mensaje": "Se requiere confirmación explícita del operador."
-        }
+        return respuesta_sin_confirmacion(
+            "configurar_identidad", cambios
+        )
 
     error = validar_parametros(nombre, "ether1", "comentario")
 
@@ -295,7 +340,7 @@ def configurar_identidad(
 
     return ejecutar_python(
         "configurar_identidad.py",
-        ["--nombre", nombre, "--confirmar"],
+        ["--nombre", nombre, "--confirmar"]
     )
 
 
@@ -303,28 +348,49 @@ def configurar_identidad(
 # HERRAMIENTAS ANSIBLE
 # ==========================================================
 
-@mcp.tool()
-def ansible_consultar_estado() -> dict:
-    """Consulta la identidad y los recursos del MikroTik mediante Ansible."""
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True
+    )
+)
+@auditar_llamada('ansible_consultar_estado', es_cambio=False)
+def ansible_consultar_estado(instruccion_operador: str = "") -> dict:
+    """Consulta identidad y recursos del MikroTik mediante Ansible."""
     return ejecutar_ansible("router_status.yml")
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=True,
+        idempotentHint=True,
+        openWorldHint=True
+    )
+)
+@auditar_llamada('ansible_configurar_router', es_cambio=True)
 def ansible_configurar_router(
     router_identity: str = "Hermes-CHR",
     interface_name: str = "ether1",
     interface_comment: str = "Gestion Ansible - TAP",
-    confirmacion_operador: str = ""
+    confirmacion_operador: str = "",
+    instruccion_operador: str = "",
 ) -> dict:
-    """Configura el router mediante Ansible con autorización del operador."""
+    """Configura el router mediante Ansible con autorización."""
+
+    cambios = {
+        "operacion": "Configurar router",
+        "identidad": router_identity,
+        "interfaz": interface_name,
+        "comentario": interface_comment
+    }
 
     if not validar_confirmacion(confirmacion_operador):
-        return {
-            "success": False,
-            "estado": "pendiente_confirmacion",
-            "cambio_aplicado": False,
-            "mensaje": "Se requiere confirmación explícita del operador."
-        }
+        return respuesta_sin_confirmacion(
+            "ansible_configurar_router", cambios
+        )
 
     error = validar_parametros(
         router_identity, interface_name, interface_comment
@@ -337,28 +403,41 @@ def ansible_configurar_router(
         "router_identity": router_identity,
         "interface_name": interface_name,
         "interface_comment": interface_comment,
-        "confirmacion_operador": "SI",
+        "confirmacion_operador": "SI"
     }
 
     return ejecutar_ansible("router_config.yml", variables)
 
 
-@mcp.tool()
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False,
+        destructiveHint=True,
+        idempotentHint=True,
+        openWorldHint=True
+    )
+)
+@auditar_llamada('ansible_validar_y_corregir', es_cambio=True)
 def ansible_validar_y_corregir(
     desired_identity: str = "Hermes-CHR",
     desired_interface: str = "ether1",
     desired_comment: str = "Gestion Ansible - TAP",
-    confirmacion_operador: str = ""
+    confirmacion_operador: str = "",
+    instruccion_operador: str = "",
 ) -> dict:
-    """Valida y corrige la configuración con autorización del operador."""
+    """Valida y corrige la configuración con autorización."""
+
+    cambios = {
+        "operacion": "Validar y corregir configuración",
+        "identidad": desired_identity,
+        "interfaz": desired_interface,
+        "comentario": desired_comment
+    }
 
     if not validar_confirmacion(confirmacion_operador):
-        return {
-            "success": False,
-            "estado": "pendiente_confirmacion",
-            "cambio_aplicado": False,
-            "mensaje": "Se requiere confirmación explícita del operador."
-        }
+        return respuesta_sin_confirmacion(
+            "ansible_validar_y_corregir", cambios
+        )
 
     error = validar_parametros(
         desired_identity, desired_interface, desired_comment
@@ -371,11 +450,15 @@ def ansible_validar_y_corregir(
         "desired_identity": desired_identity,
         "desired_interface": desired_interface,
         "desired_comment": desired_comment,
-        "confirmacion_operador": "SI",
+        "confirmacion_operador": "SI"
     }
 
     return ejecutar_ansible("router_validation.yml", variables)
 
+
+# ==========================================================
+# INICIO DEL SERVIDOR
+# ==========================================================
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")
